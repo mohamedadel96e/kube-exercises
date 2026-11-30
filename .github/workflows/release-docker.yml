@@ -1,4 +1,4 @@
-name: Release Docker Image to Docker Hub
+name: Release Docker Images to Docker Hub
 
 on:
   release:
@@ -10,6 +10,14 @@ permissions:
 jobs:
   build-and-push:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: log-output
+            dir: log_output
+          - name: todo-app
+            dir: todo_app
 
     steps:
       - name: Check out repository
@@ -21,6 +29,8 @@ jobs:
           node-version: "22"
 
       - name: Smoke test log-output
+        if: matrix.name == 'log-output'
+        working-directory: ${{ matrix.dir }}
         run: |
           node --check index.js
           node -e '
@@ -35,6 +45,43 @@ jobs:
               });
               proc.on("exit", (code) => {
                 if (code !== 0) process.exit(1);
+                console.log("Smoke test OK:", output.trim());
+              });
+              setTimeout(() => { proc.kill("SIGKILL"); process.exit(1); }, 5000).unref();
+            });
+          '
+
+      - name: Smoke test todo-app
+        if: matrix.name == 'todo-app'
+        working-directory: ${{ matrix.dir }}
+        run: |
+          node --check index.js
+          node -e '
+            import("node:child_process").then(({ spawn }) => {
+              const port = "4567";
+              const proc = spawn(process.execPath, ["index.js"], {
+                env: { ...process.env, PORT: port },
+                stdio: ["ignore", "pipe", "inherit"],
+              });
+              let output = "";
+              let checked = false;
+              proc.stdout.on("data", async (chunk) => {
+                output += chunk.toString("utf8");
+                if (!checked && output.includes(`Server started in port ${port}`)) {
+                  checked = true;
+                  try {
+                    const res = await fetch(`http://127.0.0.1:${port}/`);
+                    if (res.status !== 200) throw new Error(`Unexpected status ${res.status}`);
+                    proc.kill("SIGTERM");
+                  } catch (err) {
+                    console.error(err);
+                    proc.kill("SIGKILL");
+                    process.exit(1);
+                  }
+                }
+              });
+              proc.on("exit", (code) => {
+                if (!checked || code !== 0) process.exit(1);
                 console.log("Smoke test OK:", output.trim());
               });
               setTimeout(() => { proc.kill("SIGKILL"); process.exit(1); }, 5000).unref();
@@ -57,7 +104,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ secrets.DOCKERHUB_USERNAME }}/log-output
+          images: ${{ secrets.DOCKERHUB_USERNAME }}/${{ matrix.name }}
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
@@ -68,14 +115,14 @@ jobs:
         id: push
         uses: docker/build-push-action@v6
         with:
-          context: .
-          file: ./Dockerfile
+          context: ./${{ matrix.dir }}
+          file: ./${{ matrix.dir }}/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
 
       - name: Print published image digest
         run: |
