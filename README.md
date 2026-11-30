@@ -11,3 +11,4 @@ Exercises for the [DevOps with Kubernetes](https://courses.mooc.fi/org/uh-cs/cou
 
 - [1.1](https://github.com/mohamedadel96e/kube-exercises/releases/tag/1.1) — Exercise 1.1: `log-output`
 - [1.2](https://github.com/mohamedadel96e/kube-exercises/releases/tag/1.2) — Exercise 1.2: `todo-app`
+- [1.3](https://github.com/mohamedadel96e/kube-exercises/releases/tag/1.3) — Exercise 1.3: `log-output` declarative deployment manifest
