@@ -14,7 +14,9 @@ spec:
     spec:
       containers:
         - name: todo-app
-          image: mohamedadel96e/todo-app:1.4
+          image: mohamedadel96e/todo-app:1.5
+          ports:
+            - containerPort: 3000
           env:
             - name: PORT
               value: "3000"
